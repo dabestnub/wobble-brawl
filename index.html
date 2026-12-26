@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wobble Brawl</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="hud">
+        <!-- Development performance readout, hidden in the arcade HUD -->
+        <div class="hud-corner-tl">
+          <div class="fps-chip" title="Frames per second">
+            <span class="fps-dot"></span>
+            <span id="fps-counter">60</span>
+            <span class="fps-unit">FPS</span>
+          </div>
+        </div>
+        <div class="fighter-picker">
+          <label for="fighter-select">FIGHTER</label>
+          <select id="fighter-select" aria-label="Choose your fighter">
+            <option value="volt">VOLT</option>
+            <option value="archer">ARCHER</option>
+          </select>
+          <span id="fighter-power">FLASH DASH · V</span>
+          <span class="fighter-description" id="fighter-description">Blast forward in a lightning-fast dash.</span>
+          <div class="special-cooldown" id="special-cooldown" aria-live="polite">
+            <span class="special-cooldown-label" id="special-cooldown-label">SPECIAL READY</span>
+            <span class="special-cooldown-time" id="special-cooldown-time"></span>
+            <div
+              class="special-cooldown-track"
+              id="special-cooldown-track"
+              role="progressbar"
+              aria-label="Special ability cooldown"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+            >
+              <span id="special-cooldown-fill"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accessible score list, paired with projected fighter markers -->
+        <div class="scoreboard visually-hidden" id="scores-bar" aria-label="Scoreboard"></div>
+        <div class="world-indicators" id="world-indicators" aria-hidden="true"></div>
+        <div class="parkour-hud hidden" id="parkour-hud" aria-label="Parkour timer">
+          <div class="pk-row">
+            <span class="pk-time" id="pk-time">00:00.0</span>
+            <span class="pk-sep"></span>
+            <span class="pk-rank" id="pk-rank">1ST</span>
+            <span class="pk-sep"></span>
+            <span class="pk-stat">CP <strong id="pk-cp">0/4</strong></span>
+            <span class="pk-sep"></span>
+            <span class="pk-stat pk-best">BEST <strong id="pk-best">—</strong></span>
+          </div>
+          <div class="pk-track" id="pk-track" aria-label="Race progress">
+            <div class="pk-track-line"></div>
+            <div class="pk-track-finish"></div>
+          </div>
+        </div>
+
+        <!-- Top-right: Mode toggle + minimal icon utilities -->
+        <div class="hud-corner-tr">
+          <div class="mode-switch" role="group" aria-label="Game mode">
+            <button class="mode-btn active" id="mode-brawl-btn" type="button">Brawl</button>
+            <button class="mode-btn" id="mode-parkour-btn" type="button">Parkour</button>
+          </div>
+          <button
+            class="icon-btn"
+            id="mute-btn"
+            type="button"
+            title="Toggle sound"
+            aria-label="Toggle sound"
+          >
+            <svg id="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6" />
+            </svg>
+            <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+              <path d="m22 9-6 6" />
+              <path d="m16 9 6 6" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="cam-reset-btn"
+            type="button"
+            title="Reset camera (orbit: Arrows / Q-C / MMB / Alt+Drag / Scroll)"
+            aria-label="Reset camera"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="keybinds-btn"
+            type="button"
+            title="Change keyboard controls"
+            aria-label="Change keyboard controls"
+            aria-haspopup="dialog"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M7 9h.01M10 9h.01M13 9h.01M16 9h.01M7 12h.01M10 12h.01M13 12h.01M16 12h.01M8 16h8" />
+            </svg>
+          </button>
+          <button class="menu-open-btn" id="menu-open-btn" type="button" aria-expanded="true">MENU</button>
+        </div>
+
+        <!-- Center announcement banners -->
+        <div id="banner-container" aria-live="polite"></div>
+        <div id="ringout-drama" aria-hidden="true">
+        </div>
+        <div id="respawn-countdown" class="respawn-countdown hidden" aria-live="polite"></div>
+        <div id="keybinds-overlay" class="keybinds-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="keybinds-title" aria-hidden="true">
+          <section class="keybinds-dialog">
+            <header class="keybinds-header">
+              <div>
+                <h2 id="keybinds-title">Keyboard controls</h2>
+                <p>Choose an action, then press the key you want to use.</p>
+              </div>
+              <button class="keybinds-close" id="keybinds-close" type="button" aria-label="Close keyboard controls">×</button>
+            </header>
+            <div class="keybinds-list">
+              <div class="keybind-row"><span>Move forward</span><button type="button" class="keybind-button" data-key-action="moveForward">W</button></div>
+              <div class="keybind-row"><span>Move backward</span><button type="button" class="keybind-button" data-key-action="moveBack">S</button></div>
+              <div class="keybind-row"><span>Move left</span><button type="button" class="keybind-button" data-key-action="moveLeft">A</button></div>
+              <div class="keybind-row"><span>Move right</span><button type="button" class="keybind-button" data-key-action="moveRight">D</button></div>
+              <div class="keybind-row"><span>Jump</span><button type="button" class="keybind-button" data-key-action="jump">Space</button></div>
+              <div class="keybind-row"><span>Lift</span><button type="button" class="keybind-button" data-key-action="lift">Shift</button></div>
+              <div class="keybind-row"><span>Throw</span><button type="button" class="keybind-button" data-key-action="throw">G</button></div>
+              <div class="keybind-row"><span>Dodge</span><button type="button" class="keybind-button" data-key-action="dodge">F</button></div>
+              <div class="keybind-row"><span>Headbutt</span><button type="button" class="keybind-button" data-key-action="headbutt">E</button></div>
+              <div class="keybind-row"><span>Special</span><button type="button" class="keybind-button" data-key-action="special">V</button></div>
+              <div class="keybind-row"><span>Reset match</span><button type="button" class="keybind-button" data-key-action="reset">R</button></div>
+            </div>
+            <p class="keybinds-note">Mouse grabs and camera orbit keys stay unchanged. Shift also dodges when hands are free, only while Lift uses Shift.</p>
+            <footer class="keybinds-footer">
+              <span id="keybinds-status" role="status">Saved on this device.</span>
+              <button class="keybinds-reset" id="keybinds-reset" type="button">Restore defaults</button>
+            </footer>
+          </section>
+        </div>
+
+        <div id="main-menu" class="main-menu" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+          <section class="main-menu-panel">
+            <header class="main-menu-header">
+              <div class="main-menu-heading-row">
+                <p class="main-menu-kicker">WOBBLE BRAWL</p>
+                <button id="menu-return-btn" class="menu-back-button menu-return-button hidden" type="button">BACK TO GAME</button>
+              </div>
+              <h1 id="main-menu-title">CHOOSE YOUR FIGHT</h1>
+            </header>
+            <div id="mode-character-screen" class="menu-screen">
+              <section class="menu-choice-section" aria-labelledby="mode-choice-title">
+                <h2 id="mode-choice-title">GAME MODE</h2>
+                <div class="mode-choice-grid">
+                  <button class="mode-choice-card is-selected" type="button" data-game-mode="brawl" aria-pressed="true">
+                    <span class="mode-choice-name">BRAWL</span>
+                    <span class="mode-choice-description">Grab, toss, and knock rivals off the arena. Last fighter standing wins.</span>
+                  </button>
+                  <button class="mode-choice-card" type="button" data-game-mode="parkour" aria-pressed="false">
+                    <span class="mode-choice-name">PARKOUR</span>
+                    <span class="mode-choice-description">Race through checkpoints, bounce over hazards, and reach the finish first.</span>
+                  </button>
+                </div>
+              </section>
+              <section class="menu-choice-section" aria-labelledby="fighter-choice-title">
+                <h2 id="fighter-choice-title">CHOOSE YOUR FIGHTER</h2>
+                <div class="character-choice-grid">
+                  <button class="character-choice-card is-selected" type="button" data-archetype="volt" aria-pressed="true">
+                    <img src="/images/menu/volt.svg" alt="" width="68" height="76">
+                    <span><strong>VOLT</strong><small>Flash Dash</small></span>
+                  </button>
+                  <button class="character-choice-card" type="button" data-archetype="archer" aria-pressed="false">
+                    <img src="/images/menu/archer.svg" alt="" width="68" height="76">
+                    <span><strong>ARCHER</strong><small>Trick Shot</small></span>
+                  </button>
+                </div>
+              </section>
+              <div class="main-menu-settings">
+                <button id="menu-sound-btn" class="menu-setting-button" type="button">SOUND: ON</button>
+                <label class="camera-setting">
+                  <span>CAMERA SENSITIVITY <strong id="camera-sensitivity-value">1.0x</strong></span>
+                  <input id="camera-sensitivity" type="range" min="0.5" max="2" step="0.1" value="1">
+                </label>
+                <button id="menu-keybinds-btn" class="menu-setting-button" type="button">KEYBOARD CONTROLS</button>
+              </div>
+              <footer class="main-menu-footer">
+                <span id="menu-status" role="status"></span>
+                <button id="menu-next-btn" class="menu-play-button" type="button">CHOOSE MAP</button>
+              </footer>
+            </div>
+            <div id="map-select-screen" class="menu-screen hidden" aria-hidden="true">
+              <div class="map-screen-heading">
+                <button id="map-back-btn" class="menu-back-button" type="button">← BACK</button>
+                <div>
+                  <h2 id="map-selection-title">CHOOSE A BRAWL MAP</h2>
+                  <p id="map-selection-description">Pick the arena for this match.</p>
+                </div>
+              </div>
+              <div id="map-choice-grid" class="map-choice-grid"></div>
+              <footer class="main-menu-footer">
+                <span id="map-menu-status" role="status"></span>
+                <button id="menu-play-btn" class="menu-play-button" type="button">PLAY</button>
+              </footer>
+            </div>
+          </section>
+        </div>
+
+        <!-- Bottom-center: Compact control prompts and player status -->
+        <div class="hud-bottom">
+          <div class="control-dock" aria-label="Controls">
+            <span class="dock-item"><kbd id="move-keycode">WASD</kbd> Move</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item"><kbd id="jump-keycode">Space</kbd> Jump</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item grab-key" id="hand-left"><kbd>LMB</kbd> Grab L</span>
+            <span class="dock-item grab-key" id="hand-right"><kbd>RMB</kbd> Grab R</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item" id="lift-key"><kbd id="lift-keycode">Shift</kbd> Lift</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item" id="throw-key"><kbd id="throw-keycode">G</kbd> Throw</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item" id="dodge-key"><kbd id="dodge-keycode">F</kbd> Dodge</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item" id="headbutt-key"><kbd id="headbutt-keycode">E</kbd> Headbutt</span>
+            <span class="dock-sep"></span>
+            <span class="dock-item special-key" id="special-key"><kbd id="special-keycode">V</kbd> Special <span id="special-key-state">READY</span></span>
+            <span class="dock-sep"></span>
+            <span class="dock-item"><kbd id="reset-keycode">R</kbd> Reset</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
