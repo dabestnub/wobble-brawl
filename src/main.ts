@@ -131,6 +131,7 @@ class SoundFX {
 }
 
 type GameMode = 'brawl' | 'parkour';
+type TouchAction = 'jump' | 'grab' | 'lift' | 'throw' | 'dodge' | 'headbutt' | 'special';
 
 interface KeyBindings {
   moveForward: string;
@@ -284,19 +285,19 @@ const BRAWL_MAP_CHOICES: Array<MenuMapChoice & { id: BrawlMapId }> = [
     id: 'rooftop',
     title: 'Rooftop Ring',
     description: 'The classic high-altitude arena, with open edges and scattered crates.',
-    image: '/images/menu/rooftop.svg',
+    image: './images/menu/rooftop.svg',
   },
   {
     id: 'candy',
     title: 'Candy Factory',
     description: 'A sugar-bright floor and a tighter crate cluster make every grab count.',
-    image: '/images/menu/candy.svg',
+    image: './images/menu/candy.svg',
   },
   {
     id: 'neon',
     title: 'Neon Night',
     description: 'A cool, dark-lit ring with crates spread to the corners.',
-    image: '/images/menu/neon.svg',
+    image: './images/menu/neon.svg',
   },
 ];
 
@@ -305,7 +306,7 @@ const PARKOUR_MAP_CHOICES: MenuMapChoice[] = [
     id: 'parkour-course',
     title: 'Skyline Sprint',
     description: 'Leap across floating platforms, hit every checkpoint, and race to the finish.',
-    image: '/images/menu/parkour.svg',
+    image: './images/menu/parkour.svg',
   },
 ];
 
@@ -380,6 +381,12 @@ function createSkyDome(): THREE.Mesh {
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+  const touchControlsEl = document.getElementById('touch-controls')!;
+  const touchStickEl = document.getElementById('touch-stick')!;
+  const touchStickKnobEl = document.getElementById('touch-stick-knob')!;
+  const hasTouchInput =
+    navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+  document.documentElement.classList.toggle('has-touch-input', hasTouchInput);
   const fpsEl = document.getElementById('fps-counter')!;
   const scoresEl = document.getElementById('scores-bar')!;
   const parkourHudEl = document.getElementById('parkour-hud')!;
@@ -1413,6 +1420,15 @@ async function bootstrap(): Promise<void> {
   let camPitch = 0.42;
   let camDist = 9.5;
   let menuOpen = true;
+  const syncTouchControlsVisibility = (): void => {
+    touchControlsEl.classList.toggle(
+      'hidden',
+      !hasTouchInput ||
+        menuOpen ||
+        !hasStartedGame ||
+        !keybindsOverlayEl.classList.contains('hidden'),
+    );
+  };
   let cameraSensitivity = 1;
   try {
     const storedSensitivity = Number(window.localStorage.getItem('wobble-brawl-camera-sensitivity-v1'));
@@ -1549,6 +1565,8 @@ async function bootstrap(): Promise<void> {
   };
   const openMainMenu = (): void => {
     menuOpen = true;
+    clearTouchInputs();
+    syncTouchControlsVisibility();
     menuStaticFrameReady = false;
     keys.clear();
     selectedMenuMode = mode;
@@ -1592,6 +1610,7 @@ async function bootstrap(): Promise<void> {
       if (mapChanged && selectedMode === 'brawl') resetMatch(false);
       menuOpen = false;
       hasStartedGame = true;
+      syncTouchControlsVisibility();
       mainMenuEl.classList.add('hidden');
       menuOpenBtn.setAttribute('aria-expanded', 'false');
       mapMenuStatusEl.textContent = '';
@@ -1638,6 +1657,7 @@ async function bootstrap(): Promise<void> {
   menuReturnBtn.addEventListener('click', () => {
     menuOpen = false;
     keys.clear();
+    syncTouchControlsVisibility();
     mainMenuEl.classList.add('hidden');
     menuOpenBtn.setAttribute('aria-expanded', 'false');
     menuOpenBtn.focus();
@@ -1948,6 +1968,44 @@ async function bootstrap(): Promise<void> {
   let pendingSpecial = false;
   let pendingPunchLeft = false;
   let pendingPunchRight = false;
+  let touchMoveX = 0;
+  let touchMoveY = 0;
+  let touchGrabHeld = false;
+  let touchLiftHeld = false;
+  let touchStickPointerId: number | null = null;
+  const activeTouchActions = new Map<
+    number,
+    { button: HTMLButtonElement; action: TouchAction; startedAt: number }
+  >();
+  const touchGrabPointers = new Set<number>();
+  const touchLiftPointers = new Set<number>();
+
+  function resetTouchStick(): void {
+    touchStickPointerId = null;
+    touchMoveX = 0;
+    touchMoveY = 0;
+    touchStickKnobEl.style.transform = 'translate(0, 0)';
+    touchStickEl.classList.remove('is-active');
+  }
+
+  function clearTouchInputs(): void {
+    for (const { button } of activeTouchActions.values()) {
+      button.classList.remove('is-pressed');
+    }
+    activeTouchActions.clear();
+    touchGrabPointers.clear();
+    touchLiftPointers.clear();
+    touchGrabHeld = false;
+    touchLiftHeld = false;
+    pendingJump = false;
+    pendingHeadbutt = false;
+    pendingDodge = false;
+    pendingThrow = false;
+    pendingSpecial = false;
+    pendingPunchLeft = false;
+    pendingPunchRight = false;
+    resetTouchStick();
+  }
 
   let keybindStorageNotice = 'Saved on this device.';
   let keyBindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS };
@@ -2011,6 +2069,7 @@ async function bootstrap(): Promise<void> {
     renderKeyBindings();
     keybindsOverlayEl.classList.add('hidden');
     keybindsOverlayEl.setAttribute('aria-hidden', 'true');
+    syncTouchControlsVisibility();
     keys.clear();
     (menuOpen ? menuKeybindsBtn : keybindsBtn).focus();
   };
@@ -2021,6 +2080,7 @@ async function bootstrap(): Promise<void> {
     keybindsStatusEl.textContent = keybindStorageNotice;
     keybindsOverlayEl.classList.remove('hidden');
     keybindsOverlayEl.setAttribute('aria-hidden', 'false');
+    syncTouchControlsVisibility();
     keybindsCloseBtn.focus();
   };
   renderKeyBindings();
@@ -2055,6 +2115,128 @@ async function bootstrap(): Promise<void> {
 
   let headbuttFlashTimer = 0;
   let throwFlashTimer = 0;
+  const touchActionButtons = Array.from(
+    touchControlsEl.querySelectorAll<HTMLButtonElement>('[data-touch-action]'),
+  );
+  const isTouchAction = (action: string | undefined): action is TouchAction =>
+    action === 'jump' ||
+    action === 'grab' ||
+    action === 'lift' ||
+    action === 'throw' ||
+    action === 'dodge' ||
+    action === 'headbutt' ||
+    action === 'special';
+  const releaseTouchAction = (pointerId: number): void => {
+    const active = activeTouchActions.get(pointerId);
+    if (!active) return;
+    activeTouchActions.delete(pointerId);
+    if (![...activeTouchActions.values()].some(({ button }) => button === active.button)) {
+      active.button.classList.remove('is-pressed');
+    }
+
+    if (active.action === 'grab') {
+      touchGrabPointers.delete(pointerId);
+      touchGrabHeld = touchGrabPointers.size > 0;
+      if (
+        touchGrabPointers.size === 0 &&
+        performance.now() - active.startedAt < 180 &&
+        !player.leftGrab &&
+        !player.rightGrab
+      ) {
+        pendingPunchLeft = true;
+        pendingPunchRight = true;
+      }
+    } else if (active.action === 'lift') {
+      touchLiftPointers.delete(pointerId);
+      touchLiftHeld = touchLiftPointers.size > 0;
+    }
+  };
+
+  const updateTouchStick = (clientX: number, clientY: number): void => {
+    const rect = touchStickEl.getBoundingClientRect();
+    const maxDistance = Math.min(rect.width, rect.height) * 0.34;
+    const dx = clientX - (rect.left + rect.width / 2);
+    const dy = clientY - (rect.top + rect.height / 2);
+    const distance = Math.hypot(dx, dy);
+    const scale = distance > maxDistance ? maxDistance / distance : 1;
+    const knobX = dx * scale;
+    const knobY = dy * scale;
+    touchMoveX = knobX / maxDistance;
+    touchMoveY = -knobY / maxDistance;
+    touchStickKnobEl.style.transform = `translate(${knobX}px, ${knobY}px)`;
+  };
+
+  touchStickEl.addEventListener('pointerdown', (event: PointerEvent) => {
+    if (touchStickPointerId !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    sfx.unlock();
+    touchStickPointerId = event.pointerId;
+    touchStickEl.setPointerCapture(event.pointerId);
+    touchStickEl.classList.add('is-active');
+    updateTouchStick(event.clientX, event.clientY);
+  });
+  touchStickEl.addEventListener('pointermove', (event: PointerEvent) => {
+    if (event.pointerId !== touchStickPointerId) return;
+    updateTouchStick(event.clientX, event.clientY);
+  });
+  for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    touchStickEl.addEventListener(eventName, (event: PointerEvent) => {
+      if (event.pointerId === touchStickPointerId) resetTouchStick();
+    });
+  }
+
+  for (const button of touchActionButtons) {
+    const action = button.dataset.touchAction;
+    if (!isTouchAction(action)) continue;
+    button.addEventListener('pointerdown', (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (activeTouchActions.has(event.pointerId)) return;
+      sfx.unlock();
+      button.setPointerCapture(event.pointerId);
+      activeTouchActions.set(event.pointerId, {
+        button,
+        action,
+        startedAt: performance.now(),
+      });
+      button.classList.add('is-pressed');
+      switch (action) {
+        case 'jump':
+          pendingJump = true;
+          break;
+        case 'grab':
+          touchGrabPointers.add(event.pointerId);
+          touchGrabHeld = true;
+          break;
+        case 'lift':
+          touchLiftPointers.add(event.pointerId);
+          touchLiftHeld = true;
+          break;
+        case 'throw':
+          pendingThrow = true;
+          throwFlashTimer = 0.22;
+          break;
+        case 'dodge':
+          pendingDodge = true;
+          break;
+        case 'headbutt':
+          pendingHeadbutt = true;
+          headbuttFlashTimer = 0.22;
+          break;
+        case 'special':
+          pendingSpecial = true;
+          break;
+      }
+    });
+    for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      button.addEventListener(eventName, (event: PointerEvent) => {
+        event.stopPropagation();
+        releaseTouchAction(event.pointerId);
+      });
+    }
+  }
+
   window.addEventListener('keydown', (e) => {
     if (!keybindsOverlayEl.classList.contains('hidden')) {
       if (e.code === 'Escape') {
@@ -2143,11 +2325,13 @@ async function bootstrap(): Promise<void> {
     grabLeftHeld = false;
     grabRightHeld = false;
     camDragging = false;
+    clearTouchInputs();
   });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
     sfx.unlock();
     if (e.button === 0) {
       if (e.altKey) {
@@ -2170,6 +2354,7 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') return;
     const now = performance.now();
     if (e.button === 0) {
       if (camDragging && e.altKey) {
@@ -2256,8 +2441,8 @@ async function bootstrap(): Promise<void> {
   });
 
   const buildPlayerInput = (): RagdollInput => {
-    let forward = 0;
-    let right = 0;
+    let forward = touchMoveY;
+    let right = touchMoveX;
     if (keys.has(keyBindings.moveForward)) forward += 1;
     if (keys.has(keyBindings.moveBack)) forward -= 1;
     if (keys.has(keyBindings.moveRight)) right += 1;
@@ -2281,13 +2466,14 @@ async function bootstrap(): Promise<void> {
       moveX,
       moveZ,
       jump: pendingJump,
-      grabLeft: grabLeftHeld,
-      grabRight: grabRightHeld,
+      grabLeft: grabLeftHeld || touchGrabHeld,
+      grabRight: grabRightHeld || touchGrabHeld,
       punchLeft: pendingPunchLeft,
       punchRight: pendingPunchRight,
       lift:
         keys.has(keyBindings.lift) ||
-        (keyBindings.lift === 'ShiftLeft' && keys.has('ShiftRight')),
+        (keyBindings.lift === 'ShiftLeft' && keys.has('ShiftRight')) ||
+        touchLiftHeld,
       headbutt: pendingHeadbutt,
       special: pendingSpecial,
       dodge: pendingDodge,

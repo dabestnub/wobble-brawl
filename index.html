@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Wobble Brawl</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -178,11 +178,11 @@
                 <h2 id="fighter-choice-title">CHOOSE YOUR FIGHTER</h2>
                 <div class="character-choice-grid">
                   <button class="character-choice-card is-selected" type="button" data-archetype="volt" aria-pressed="true">
-                    <img src="/images/menu/volt.svg" alt="" width="68" height="76">
+                    <img src="./images/menu/volt.svg" alt="" width="68" height="76">
                     <span><strong>VOLT</strong><small>Flash Dash</small></span>
                   </button>
                   <button class="character-choice-card" type="button" data-archetype="archer" aria-pressed="false">
-                    <img src="/images/menu/archer.svg" alt="" width="68" height="76">
+                    <img src="./images/menu/archer.svg" alt="" width="68" height="76">
                     <span><strong>ARCHER</strong><small>Trick Shot</small></span>
                   </button>
                 </div>
@@ -238,6 +238,28 @@
             <span class="dock-item special-key" id="special-key"><kbd id="special-keycode">V</kbd> Special <span id="special-key-state">READY</span></span>
             <span class="dock-sep"></span>
             <span class="dock-item"><kbd id="reset-keycode">R</kbd> Reset</span>
+          </div>
+        </div>
+
+        <div id="touch-controls" class="touch-controls hidden" aria-label="Touch controls">
+          <div class="touch-stick-wrap">
+            <div id="touch-stick" class="touch-stick" role="img" aria-label="Virtual movement joystick">
+              <span class="touch-stick-arrow touch-stick-up">▲</span>
+              <span class="touch-stick-arrow touch-stick-right">▶</span>
+              <span class="touch-stick-arrow touch-stick-down">▼</span>
+              <span class="touch-stick-arrow touch-stick-left">◀</span>
+              <span id="touch-stick-knob" class="touch-stick-knob"></span>
+            </div>
+            <span class="touch-stick-label">MOVE</span>
+          </div>
+          <div class="touch-action-grid" role="group" aria-label="Game actions">
+            <button type="button" class="touch-action jump-action" data-touch-action="jump">JUMP</button>
+            <button type="button" class="touch-action grab-action" data-touch-action="grab">GRAB</button>
+            <button type="button" class="touch-action lift-action" data-touch-action="lift">LIFT</button>
+            <button type="button" class="touch-action throw-action" data-touch-action="throw">THROW</button>
+            <button type="button" class="touch-action dodge-action" data-touch-action="dodge">DODGE</button>
+            <button type="button" class="touch-action headbutt-action" data-touch-action="headbutt">BONK</button>
+            <button type="button" class="touch-action special-action" data-touch-action="special">SPECIAL</button>
           </div>
         </div>
       </div>
